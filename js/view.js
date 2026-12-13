@@ -59,6 +59,7 @@ function header(state) {
       ${["min", "sec"].map((u) => `<button data-action="unit" data-value="${u}" aria-pressed="${state.unit === u}">${u === "min" ? "minute" : "second"}</button>`).join("")}
     </div>
     <button class="button" data-action="copy-link">Copy share link</button>
+    <a class="button sponsor" href="https://github.com/sponsors/MadMerlyn" target="_blank" rel="noopener" title="Free to use. Donations are welcome but never needed.">♥ Sponsor</a>
   </header>`;
 }
 
@@ -165,6 +166,10 @@ function sidebar(data, state, plan) {
       ${machineRows || `<span class="muted small">${plan?.steps.length ? "Each step here has only one machine." : "Add a goal to choose machines."}</span>`}
       <label class="row"><span>Miner</span><select data-action="miner">${minerOpts}</select></label>
       <label class="row"><span>Conveyor</span><select data-action="belt">${beltOpts}</select></label>
+      <label class="check" title="Items under half a belt share belts, packed as full as they'll go.">
+        <input type="checkbox" data-action="sushi" ${state.sushi ? "checked" : ""}>
+        <span>Sushi belts for low-volume items <span class="muted">(under half a belt)</span></span>
+      </label>
     </div>
   </aside>`;
 }
@@ -322,28 +327,57 @@ function recipeLabel(data, recipe) {
   return first ? `from ${data.items.get(first.item)?.name ?? first.item}` : recipe.name;
 }
 
-function summary(data, state, plan) {
-  if (!plan) return `<aside class="side"></aside>`;
-  const raw = plan.rawInputs
-    .map(
-      (r) => `
+// "2 belts · 1 pipe"
+function beltCount(group) {
+  const parts = [];
+  if (group.belts) parts.push(`${group.belts} ${group.belts === 1 ? "belt" : "belts"}`);
+  if (group.pipes) parts.push(`${group.pipes} ${group.pipes === 1 ? "pipe" : "pipes"}`);
+  return parts.join(" · ");
+}
+
+// One line of the Belts in / Belts out cards: the item, its miner, and its belts.
+function beltLine(data, state, plan, l) {
+  const left = l.kind === "surplus" ? "Left over · " : "";
+  let carry;
+  if (l.isFluid) carry = `<div class="muted small">${left}Fluid, by pipe</div>`;
+  else if (l.sushi !== null) carry = `<div class="muted small">${left}On sushi belt ${l.sushi + 1} · ${percent(l.share)} of it</div>`;
+  else {
+    carry = `<div class="bar"><div class="neutral" style="width:${Math.min(100, l.share * 100)}%"></div></div>
+      <div class="muted small">${left}${l.belts <= 1 ? `${percent(l.share)} of one ${h(plan.belt.name)}` : `<span class="warn-text">${l.belts} × ${h(plan.belt.name)}</span>`}${
+        l.hint ? ` <span class="hint">or ${l.hint.count} × ${h(l.hint.belt.name)}</span>` : ""
+      }</div>`;
+  }
+  return `
     <div>
-      <div class="row"><span class="item">${icon(data, r.item)}${itemName(data, r.item)}</span><span class="mono">${qty(data, r.item, r.perMinute, state.unit)}</span></div>
-      ${r.miner ? `<div class="row small"><span title="${amount(r.miner.exact)} machines">${r.miner.count} × ${h(r.miner.machine.name)}</span><span class="mono muted">${percent(r.miner.busy)}</span></div>` : ""}
-      ${
-        r.isFluid
-          ? `<div class="muted small">Fluid, by pipe</div>`
-          : `<div class="bar"><div class="neutral" style="width:${Math.min(100, r.beltShare * 100)}%"></div></div>
-             <div class="muted small">${r.beltShare <= 1 ? `${percent(r.beltShare)} of one ${h(plan.belt.name)}` : `${Math.ceil(r.beltShare)} × ${h(plan.belt.name)}`}</div>`
-      }
+      <div class="row"><span class="item">${icon(data, l.item)}${itemName(data, l.item)}</span><span class="mono">${qty(data, l.item, l.perMinute, state.unit)}</span></div>
+      ${l.miner ? `<div class="row small"><span title="${amount(l.miner.exact)} machines">${l.miner.count} × ${h(l.miner.machine.name)}</span><span class="mono muted">${percent(l.miner.busy)}</span></div>` : ""}
+      ${carry}
+    </div>`;
+}
+
+// A Belts in or Belts out card, with its sushi belts listed after the lines.
+function beltCard(data, state, plan, title, group) {
+  if (!group.lines.length) return "";
+  const sushi = group.groups
+    .map(
+      (g, n) => `
+    <div class="sushi">
+      <div class="row small"><span class="strong">Sushi belt ${n + 1}</span><span class="mono">${percent(g.share)}</span></div>
+      <div class="bar"><div class="neutral" style="width:${Math.min(100, g.share * 100)}%"></div></div>
+      <div class="muted small">${g.lines.map((l) => itemName(data, l.item)).join(" + ")}</div>
     </div>`,
     )
     .join("");
-  const surplus = plan.surplus.length
-    ? `<div class="card"><span class="label">By-products left over</span>${plan.surplus
-        .map((s) => `<div class="row"><span class="item">${icon(data, s.item)}${itemName(data, s.item)}</span><span class="mono">${qty(data, s.item, s.perMinute, state.unit)}</span></div>`)
-        .join("")}</div>`
-    : "";
+  return `
+    <div class="card belts">
+      <div class="row"><span class="label">${title} ${per(state.unit)}</span><span class="mono small">${beltCount(group)}</span></div>
+      ${group.lines.map((l) => beltLine(data, state, plan, l)).join("")}
+      ${sushi}
+    </div>`;
+}
+
+function summary(data, state, plan) {
+  if (!plan) return `<aside class="side"></aside>`;
   const unmodelled = plan.unmodelled.length
     ? `<div class="card dashed"><span class="label">Not modelled yet</span><div class="muted small">${plan.unmodelled
         .map((s) => itemName(data, s.item))
@@ -359,8 +393,8 @@ function summary(data, state, plan) {
       </div>
       ${plan.buildings.map((b) => `<div class="row small"><span>${b.count} × ${h(b.machine.name)}</span><span class="mono">${power(b.watts)}</span></div>`).join("")}
     </div>
-    ${raw ? `<div class="card"><span class="label">Raw inputs ${per(state.unit)}</span>${raw}</div>` : ""}
-    ${surplus}
+    ${beltCard(data, state, plan, "Belts in", plan.beltsIn)}
+    ${beltCard(data, state, plan, "Belts out", plan.beltsOut)}
     ${unmodelled}
   </aside>`;
 }

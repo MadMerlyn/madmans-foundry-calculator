@@ -177,3 +177,13 @@ button { cursor: pointer; }
 .lnode .lbar { fill: var(--line); }
 .lnode .lfill { fill: var(--flow); }
 .lnode.hot .lfill { fill: var(--accent); }
+
+/* Sponsor link in the top bar */
+a.button.sponsor { text-decoration: none; color: var(--text-2); }
+a.button.sponsor:hover { color: #f27aa0; }
+
+/* Belts in / Belts out */
+.card.belts .hint { color: var(--flow); }
+.card.belts .warn-text { color: var(--accent); }
+.card.belts .sushi { border-top: 1px dashed var(--line-strong); padding-top: 8px; display: grid; gap: 4px; }
+.card.belts > .row:first-child > * { white-space: nowrap; }

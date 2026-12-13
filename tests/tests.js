@@ -8,7 +8,8 @@ import { readHash, writeHash, defaultState } from "../js/state.js";
 import { PRESETS, presetSource } from "../js/presets.js";
 import { isPresetActive } from "../js/view.js";
 import { matchItems } from "../js/search.js";
-import { computeLayout, routeEdges, NODE_W, NODE_H } from "../js/layout.js";
+import { beltLines, tierHint } from "../js/belts.js";
+import { computeLayout, routeEdges, crossings, NODE_W, NODE_H } from "../js/layout.js";
 
 const results = [];
 const near = (a, b, tol = 1e-6) => Math.abs(a - b) <= tol;
@@ -156,6 +157,75 @@ test("Layout: pipes, side outputs, surplus card and saved positions", () => {
   expect(model.edges.some((e) => e.kind === "byproduct" && e.to === "surplus"), "by-products go to the surplus card");
   const moved = model.nodes.get("s:_base_ldo");
   expect(moved.x === 999 && moved.y === 111, "a moved card keeps its place");
+});
+
+test("Layout: lines go round cards, not behind them", () => {
+  const plans = [
+    plan([["_base_science_pack_i", 10], ["_base_science_pack_ii", 10]]),
+    plan([["_base_xenoferrite_plates", 50], ["_base_ldo", 600]], (t) => (t.progress.tier = "T3")),
+    ...PRESETS.map((pr) => plan(pr.goals, (t) => pr.tier && (t.progress.tier = pr.tier))),
+  ];
+  for (const p of plans) {
+    const model = computeLayout(data, p);
+    routeEdges(model);
+    const hits = crossings(model).map(([e, id]) => `${e.from}->${e.to} behind ${id}`);
+    expect(hits.length === 0, hits.join("; "));
+  }
+  // Drop a card right on top of a line between two others: the line must go round it.
+  const p = plans[0];
+  const model = computeLayout(data, p);
+  routeEdges(model);
+  const colStep = (() => {
+    const xs = [...new Set([...model.nodes.values()].map((n) => n.x))].sort((m, n) => m - n);
+    return xs[1] - xs[0];
+  })();
+  const e = model.edges.find((x) => model.nodes.get(x.to).x - model.nodes.get(x.from).x >= 2 * colStep);
+  expect(e, "a line that skips a column");
+  const a = model.nodes.get(e.from);
+  const b = model.nodes.get(e.to);
+  const third = [...model.nodes.values()].find((n) => n !== a && n !== b);
+  third.x = a.x + colStep; // in the column the line passes through
+  third.y = (a.y + b.y) / 2;
+  routeEdges(model);
+  const hits = crossings(model).filter(([x, id]) => x === e && id === third.id);
+  expect(hits.length === 0, `${e.from}->${e.to} still runs behind ${third.id}`);
+});
+
+test("Belts in and out: counts, tier hints and sushi belts", () => {
+  const p = plan([["_base_science_pack_i", 10], ["_base_science_pack_ii", 10]]);
+  expect(p.beltsIn.belts === 2 && p.beltsIn.pipes === 0, `belts in ${p.beltsIn.belts}`);
+  expect(p.beltsOut.belts === 2, `belts out ${p.beltsOut.belts}`);
+  expect(p.beltsOut.lines.every((l) => l.kind === "goal"), "goals go out");
+
+  // 400/min is 3 Conveyor I belts, or one Conveyor III (640); Conveyor II (320) would still need 2.
+  const c1 = data.belts.find((b) => b.key === "_base_conveyor_i");
+  const hint = tierHint(data, c1, 400);
+  expect(hint && hint.belt.key === "_base_conveyor_iii" && hint.count === 1, JSON.stringify(hint));
+  expect(tierHint(data, c1, 150) === null, "no hint when one belt will do");
+  const fastest = data.belts.at(-1);
+  expect(tierHint(data, fastest, 5000) === null, "no hint past the fastest belt");
+
+  // Three small ore lines share one sushi belt; a busy line keeps its own.
+  const lines = [
+    { item: "_base_rubble_xenoferrite", perMinute: 120 },
+    { item: "_base_rubble_technum", perMinute: 40 },
+    { item: "_base_rubble_ignium", perMinute: 30 },
+    { item: "_base_ore_mineral_rock", perMinute: 20 },
+  ];
+  const plain = beltLines(data, lines, c1, false);
+  expect(plain.belts === 4 && plain.groups.length === 0, `plain ${plain.belts}`);
+  const sushi = beltLines(data, lines, c1, true);
+  expect(sushi.belts === 2 && sushi.groups.length === 1, `sushi ${sushi.belts}`);
+  expect(sushi.groups[0].lines.length === 3 && near(sushi.groups[0].share, 90 / 160), "the three small lines share");
+  expect(sushi.lines[0].sushi === null, "the busy line keeps its own belt");
+
+  // The setting reaches the plan and the share link.
+  const t3 = plan([["_base_xenoferrite_plates", 50], ["_base_ldo", 600]], (t) => ((t.progress.tier = "T3"), (t.sushi = true)));
+  expect(t3.beltsIn.pipes === 1 && t3.beltsIn.belts === 1, `T3 sushi in: ${t3.beltsIn.belts} belts, ${t3.beltsIn.pipes} pipes`);
+  expect(t3.beltsOut.lines.some((l) => l.kind === "surplus"), "by-products go out too");
+  const st = defaultState();
+  st.sushi = true;
+  expect(readHash(writeHash(st)).sushi === true && readHash("").sushi === false, "sushi survives the link");
 });
 
 test("Every common plan names real items and plans cleanly", () => {

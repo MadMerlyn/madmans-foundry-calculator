@@ -22,6 +22,9 @@ lays the factory out as a production line, stage by stage.
 - **Layout view.** The plan as a flow diagram: building cards in stage columns, joined by belts, pipes and
   side outputs labelled with their rate and belt load. Drag cards to tidy it; moved cards are kept in the share
   link. It's plain SVG with no libraries, drawn only when the plan changes.
+- **Belts in and out.** How many belts the block needs for its raw inputs, and for its goals and left-over
+  by-products, with a faster conveyor to suggest when a line needs more than one. Tick "Sushi belts" to put items
+  under half a belt together on shared belts.
 - **Build checklist.** Tick off buildings as you place them. The ticks are kept in the share link.
 - **Honest about gaps.** Steps with no modelled machine (the blast furnace, for now) show their materials and say
   so.
@@ -58,6 +61,7 @@ pwsh tools/test.ps1
 | `js/plan.js` | Machines, busy share, power, stages, flows and warnings |
 | `js/state.js` | Plan state and its URL-hash form |
 | `js/presets.js` | The common plans shown above the goal bar |
+| `js/belts.js` | Belts in and out: belt counts, faster-belt hints and sushi packing |
 | `js/layout.js` | The Layout view's flow diagram: arrangement, drawing, drag, pan and zoom |
 | `js/search.js` | Item search for the goal bar |
 | `js/view.js`, `css/app.css` | The page |
@@ -82,6 +86,11 @@ The game data and icon sprite sheet were extracted for the
 [Foundry-Calculator](https://github.com/MadMerlyn/Foundry-Calculator) project (KirkMcDonald's Factorio
 calculator, as forked by erkle64, carionsm, mellester and MadMerlyn). FOUNDRY and its art belong to Channel 3
 Entertainment. The planner code here is new.
+
+## Support
+
+The calculator is free and will stay free. If it saves you time, you can chip in through
+[GitHub Sponsors](https://github.com/sponsors/MadMerlyn). It's entirely optional.
 
 ## License
 

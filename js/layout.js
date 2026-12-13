@@ -9,7 +9,7 @@ import { rate, percent, escapeHtml as h } from "./format.js";
 export const NODE_W = 210;
 export const NODE_H = 92;
 const COL_GAP = 96; // room for line labels between columns
-const ROW_GAP = 22;
+const ROW_GAP = 34; // room for a line or two to run between cards
 
 // ---------------------------------------------------------------- the model
 
@@ -113,8 +113,78 @@ function arrange(nodes, edges) {
 
 // ---------------------------------------------------------------- geometry
 
-// Line end points. Several lines on one side of a card are spread along it, in the
-// order of the cards at their other ends, so they don't sit on top of each other.
+const CLEAR = 10; // space kept between a line and a card it passes
+const LEAD = 18; // straight run out of or into a card before a line turns
+const LANE = 6; // spacing of lines that share a gap
+const CORNER = 10; // radius of a line's rounded corners
+
+// Each card, grown by CLEAR, as an obstacle.
+function obstacles(model) {
+  return [...model.nodes.values()].map((n) => ({
+    id: n.id,
+    x0: n.x - CLEAR,
+    y0: n.y - CLEAR,
+    x1: n.x + NODE_W + CLEAR,
+    y1: n.y + NODE_H + CLEAR,
+  }));
+}
+
+const inside = (b, x, y) => x > b.x0 && x < b.x1 && y > b.y0 && y < b.y1;
+const hitsH = (b, y, xa, xb) => y > b.y0 && y < b.y1 && Math.max(xa, xb) > b.x0 && Math.min(xa, xb) < b.x1;
+const hitsV = (b, x, ya, yb) => x > b.x0 && x < b.x1 && Math.max(ya, yb) > b.y0 && Math.min(ya, yb) < b.y1;
+
+function bezierPoint([p0, p1, p2, p3], t) {
+  const u = 1 - t;
+  const a = u * u * u, b = 3 * u * u * t, c = 3 * u * t * t, d = t * t * t;
+  return [a * p0[0] + b * p1[0] + c * p2[0] + d * p3[0], a * p0[1] + b * p1[1] + c * p2[1] + d * p3[1]];
+}
+
+// Points along a line, close enough together to tell whether it crosses a card.
+export function linePoints(e) {
+  const pts = [];
+  if (e.route.type === "curve") {
+    for (let i = 0; i <= 32; i++) pts.push(bezierPoint(e.route.pts, i / 32));
+    return pts;
+  }
+  const p = e.route.pts;
+  for (let i = 0; i + 1 < p.length; i++) {
+    const steps = Math.max(1, Math.ceil(Math.hypot(p[i + 1][0] - p[i][0], p[i + 1][1] - p[i][1]) / 8));
+    for (let s = 0; s < steps; s++) pts.push([p[i][0] + ((p[i + 1][0] - p[i][0]) * s) / steps, p[i][1] + ((p[i + 1][1] - p[i][1]) * s) / steps]);
+  }
+  pts.push(p.at(-1));
+  return pts;
+}
+
+// A path through corner points, with the corners rounded off.
+function roundedPath(points) {
+  const p = [];
+  for (const q of points) {
+    const last = p.at(-1);
+    if (last && Math.abs(last[0] - q[0]) < 0.5 && Math.abs(last[1] - q[1]) < 0.5) continue;
+    // Drop a point that lies on the straight line through its neighbours.
+    const prev = p.at(-2);
+    if (prev && ((prev[0] === last[0] && last[0] === q[0]) || (prev[1] === last[1] && last[1] === q[1]))) p.pop();
+    p.push(q);
+  }
+  const f = ([x, y]) => `${+x.toFixed(1)},${+y.toFixed(1)}`;
+  let d = `M${f(p[0])}`;
+  for (let i = 1; i < p.length - 1; i++) {
+    const [a, b, c] = [p[i - 1], p[i], p[i + 1]];
+    const r = Math.min(CORNER, Math.hypot(b[0] - a[0], b[1] - a[1]) / 2, Math.hypot(c[0] - b[0], c[1] - b[1]) / 2);
+    const toward = (from, to) => {
+      const len = Math.hypot(to[0] - from[0], to[1] - from[1]) || 1;
+      return [from[0] + ((to[0] - from[0]) * r) / len, from[1] + ((to[1] - from[1]) * r) / len];
+    };
+    d += ` L${f(toward(b, a))} Q${f(b)} ${f(toward(b, c))}`;
+  }
+  return { d: d + ` L${f(p.at(-1))}`, pts: p };
+}
+
+/**
+ * Lays out every line. A line that can curve straight across to its card does; one that
+ * would pass behind another card instead runs out into the gap beside its card, along a
+ * clear lane between cards, and back in. Cheap enough to redo on every frame of a drag.
+ */
 export function routeEdges(model) {
   const outs = new Map();
   const ins = new Map();
@@ -122,23 +192,83 @@ export function routeEdges(model) {
     (outs.get(e.from) ?? outs.set(e.from, []).get(e.from)).push(e);
     (ins.get(e.to) ?? ins.set(e.to, []).get(e.to)).push(e);
   }
-  const place = (list, end, other) => {
+  // Several lines on one side of a card are spread along it, in the order of the cards
+  // at their other ends, so they don't sit on top of each other.
+  const place = (list, end, lane, other) => {
     list.sort((a, b) => model.nodes.get(a[other]).y - model.nodes.get(b[other]).y);
-    list.forEach((e, k) => (e[end] = (NODE_H * (k + 1)) / (list.length + 1)));
+    list.forEach((e, k) => {
+      e[end] = (NODE_H * (k + 1)) / (list.length + 1);
+      e[lane] = Math.min(k, list.length - 1 - k); // outer lines turn first
+    });
   };
-  for (const list of outs.values()) place(list, "y1off", "to");
-  for (const list of ins.values()) place(list, "y2off", "from");
-  for (const e of model.edges) {
+  for (const list of outs.values()) place(list, "y1off", "outLane", "to");
+  for (const list of ins.values()) place(list, "y2off", "inLane", "from");
+
+  const boxes = obstacles(model);
+  const used = []; // horizontal runs already taken: [y, xa, xb]
+
+  // Shorter lines first: they have the fewest ways round, so they get first pick of lanes.
+  const order = [...model.edges].sort((a, b) => Math.abs(model.nodes.get(a.to).x - model.nodes.get(a.from).x) - Math.abs(model.nodes.get(b.to).x - model.nodes.get(b.from).x));
+  for (const e of order) {
     const a = model.nodes.get(e.from);
     const b = model.nodes.get(e.to);
     const x1 = a.x + NODE_W;
     const y1 = a.y + e.y1off;
     const x2 = b.x;
     const y2 = b.y + e.y2off;
-    const dx = Math.max(48, Math.abs(x2 - x1) / 2);
-    e.path = `M${x1},${y1} C${x1 + dx},${y1} ${x2 - dx},${y2} ${x2},${y2}`;
-    e.mid = [(x1 + x2) / 2, (y1 + y2) / 2];
+    const others = boxes.filter((o) => o.id !== e.from && o.id !== e.to);
+
+    // A plain curve, when it misses every other card.
+    if (x2 - x1 >= LEAD * 2) {
+      const dx = Math.max(48, (x2 - x1) / 2);
+      const pts = [[x1, y1], [x1 + dx, y1], [x2 - dx, y2], [x2, y2]];
+      e.route = { type: "curve", pts };
+      if (!linePoints(e).some(([x, y]) => others.some((o) => inside(o, x, y)))) {
+        e.path = `M${x1},${y1} C${x1 + dx},${y1} ${x2 - dx},${y2} ${x2},${y2}`;
+        e.mid = [(x1 + x2) / 2, (y1 + y2) / 2];
+        continue;
+      }
+    }
+
+    // Otherwise: out to the gap, along a clear lane, back in.
+    let xa = x1 + LEAD + Math.min(6, e.outLane) * LANE;
+    let xb = x2 - LEAD - Math.min(6, e.inLane) * LANE;
+    if (x2 - x1 >= LEAD * 2 && xa > xb) xa = xb = (x1 + x2) / 2;
+    const cands = [y1, y2];
+    for (const o of boxes) for (let j = 0; j < 3; j++) cands.push(o.y0 - j * LANE, o.y1 + j * LANE);
+    // A line going back to an earlier card may also pass over or under its own two cards.
+    const lane = x2 - x1 >= LEAD * 2 ? others : boxes;
+    let best = null;
+    for (const yc of cands) {
+      let cost = Math.abs(yc - y1) + Math.abs(yc - y2);
+      for (const o of lane) if (hitsH(o, yc, xa, xb)) cost += 10000;
+      for (const o of others) {
+        if (hitsV(o, xa, y1, yc)) cost += 10000;
+        if (hitsV(o, xb, yc, y2)) cost += 10000;
+      }
+      for (const [uy, ua, ub] of used) if (Math.abs(uy - yc) < LANE - 1 && Math.max(ua, ub) > Math.min(xa, xb) && Math.min(ua, ub) < Math.max(xa, xb)) cost += 200;
+      if (!best || cost < best.cost) best = { cost, yc };
+    }
+    const yc = best.yc;
+    used.push([yc, xa, xb]);
+    const { d, pts } = roundedPath([[x1, y1], [xa, y1], [xa, yc], [xb, yc], [xb, y2], [x2, y2]]);
+    e.route = { type: "poly", pts };
+    e.path = d;
+    e.mid = Math.abs(xb - xa) > 40 ? [(xa + xb) / 2, yc] : [xa, (y1 + y2) / 2];
   }
+}
+
+/** Lines that pass behind a card other than their own two: [edge, nodeId] pairs. */
+export function crossings(model) {
+  const found = [];
+  for (const e of model.edges) {
+    for (const n of model.nodes.values()) {
+      if (n.id === e.from || n.id === e.to) continue;
+      const box = { x0: n.x, y0: n.y, x1: n.x + NODE_W, y1: n.y + NODE_H };
+      if (linePoints(e).some(([x, y]) => inside(box, x, y))) found.push([e, n.id]);
+    }
+  }
+  return found;
 }
 
 // ---------------------------------------------------------------- drawing
@@ -198,14 +328,31 @@ function nodeSvg(data, n, unit, per) {
   return `<g class="${cls}" data-id="${h(n.id)}" transform="translate(${n.x},${n.y})"><title>${h(n.kind === "surplus" ? "Surplus" : name(n.item))}</title><rect class="lbox" width="${NODE_W}" height="${NODE_H}" rx="10"/>${body}</g>`;
 }
 
+const LABEL_H = 18;
+
+// Moves line labels that would cover each other apart, up or down, keeping each near its line.
+export function spreadLabels(model, unit) {
+  const placed = [];
+  const order = [...model.edges].sort((a, b) => a.mid[1] - b.mid[1]);
+  for (const e of order) {
+    e.labelW ??= edgeLabel(e, unit).length * 6.4 + 12;
+    let [x, y] = e.mid;
+    const clash = (yy) => placed.find((p) => Math.abs(p.x - x) < (p.w + e.labelW) / 2 + 2 && Math.abs(p.y - yy) < LABEL_H + 2);
+    for (let k = 1; clash(y) && k < 12; k++) y = e.mid[1] + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * (LABEL_H + 3);
+    e.at = [x, y];
+    placed.push({ x, y, w: e.labelW });
+  }
+}
+
 export function edgesSvg(model, unit) {
+  spreadLabels(model, unit);
   const paths = model.edges.map((e, i) => `<path class="ledge ${e.kind}" data-edge="${i}" d="${e.path}"/>`).join("");
   const labels = model.edges
     .map((e, i) => {
       const text = edgeLabel(e, unit);
-      const w = text.length * 6.4 + 12;
+      const w = e.labelW;
       const warn = e.beltShare > 1 ? " warn" : "";
-      return `<g class="llabel${warn}" data-label="${i}" transform="translate(${e.mid[0]},${e.mid[1]})"><rect x="${-w / 2}" y="-9" width="${w}" height="18" rx="9"/><text y="4">${h(text)}</text></g>`;
+      return `<g class="llabel${warn}" data-label="${i}" transform="translate(${e.at[0]},${e.at[1]})"><rect x="${-w / 2}" y="-9" width="${w}" height="18" rx="9"/><text y="4">${h(text)}</text></g>`;
     })
     .join("");
   return { paths, labels };
@@ -272,9 +419,10 @@ export function mountLayout(container, model, unit, onMove, refit) {
   const redrawEdges = () => {
     frame = 0;
     routeEdges(model);
+    spreadLabels(model, unit);
     model.edges.forEach((e, i) => {
       svg.querySelector(`[data-edge="${i}"]`)?.setAttribute("d", e.path);
-      svg.querySelector(`[data-label="${i}"]`)?.setAttribute("transform", `translate(${e.mid[0]},${e.mid[1]})`);
+      svg.querySelector(`[data-label="${i}"]`)?.setAttribute("transform", `translate(${e.at[0]},${e.at[1]})`);
     });
   };
 

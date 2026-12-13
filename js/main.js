@@ -101,6 +101,7 @@ const changeActions = {
   "advanced-steel": (el) => update((s) => (s.progress.advancedSteel = el.checked)),
   machine: (el) => update((s) => (s.machinePrefs[el.dataset.category] = el.value)),
   belt: (el) => update((s) => (s.belt = el.value)),
+  sushi: (el) => update((s) => (s.sushi = el.checked)),
   miner: (el) => update((s) => (s.miner = el.value)),
   recipe: (el) => update((s) => (s.recipeOverrides[el.dataset.item] = el.value)),
   built: (el) =>

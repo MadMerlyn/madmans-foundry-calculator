@@ -3,6 +3,7 @@
 import { solve } from "./solver.js";
 import { chooseMachine, chooseMiner, recipeOptions } from "./rules.js";
 import { machinesForRecipe } from "./data.js";
+import { beltLines } from "./belts.js";
 
 export const BUSY_WARNING = 0.95;
 
@@ -95,10 +96,22 @@ export function buildPlan(data, state) {
   const minerCount = mining.reduce((n, r) => n + r.miner.count, 0);
   const minerWatts = mining.reduce((n, r) => n + r.miner.watts, 0);
 
+  const surplusList = [...surplus].map(([item, perMinute]) => ({ item, perMinute }));
+  // Belts into the block (raw inputs) and out of it (goals, then left-over by-products).
+  const beltsIn = beltLines(data, rawInputs, belt, state.sushi);
+  const beltsOut = beltLines(
+    data,
+    [...goals.map((g) => ({ item: g.item, perMinute: g.perMinute, kind: "goal" })), ...surplusList.map((s) => ({ ...s, kind: "surplus" }))],
+    belt,
+    state.sushi,
+  );
+
   return {
     steps,
     rawInputs,
-    surplus: [...surplus].map(([item, perMinute]) => ({ item, perMinute })),
+    beltsIn,
+    beltsOut,
+    surplus: surplusList,
     buildings: [...buildings.values()].map((b) => ({ ...b, watts: b.count * b.machine.watts })),
     mining,
     miner,
