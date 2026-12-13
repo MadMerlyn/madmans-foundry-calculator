@@ -187,6 +187,8 @@ await uiTest("Typing shows suggestions without adding; one click adds", async ()
   expect(goalNames().join() === "Science Pack I", `goals ${goalNames()}`);
   expect(doc.activeElement?.id === "add-goal", "the search box keeps the cursor");
   expect(doc.getElementById("suggest").hidden, "the list closes after adding");
+  expect(doc.getElementById("app").classList.contains("enter"), "adding plays the entry animation");
+  expect(doc.querySelector(".goal.new .goal-name")?.textContent === "Science Pack I", "the new goal chip is marked to pop in");
 });
 
 await uiTest("Arrow keys and Enter add the highlighted suggestion", async () => {

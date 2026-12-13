@@ -26,11 +26,13 @@ const qty = (data, key, perMinute, unit) => rate(perMinute, unit) + (isFluid(dat
 // The unit after a rate input: "L/min" for fluids, "/min" for items.
 const perFor = (data, key, unit) => (isFluid(data, key) ? "L" : "") + per(unit);
 
-export function renderApp(data, state, plan, error) {
+// anim: set when the plan just changed, so the page plays its entry animation;
+// anim.newGoal is the item just added, whose chip pops in.
+export function renderApp(data, state, plan, error, anim = null) {
   return `
   ${header(state)}
   ${presetBar(state)}
-  ${goalBar(data, state)}
+  ${goalBar(data, state, anim?.newGoal)}
   <div class="layout">
     ${sidebar(data, state, plan)}
     <main class="main">
@@ -81,11 +83,11 @@ function presetBar(state) {
   </section>`;
 }
 
-function goalBar(data, state) {
+function goalBar(data, state, newGoal) {
   const chips = state.goals
     .map(
       (g, n) => `
-    <div class="goal">
+    <div class="goal${g.item === newGoal ? " new" : ""}">
       ${icon(data, g.item)}
       <span class="goal-name">${itemName(data, g.item)}</span>
       <label class="sr-only" for="goal-${n}">Rate for ${itemName(data, g.item)}</label>
@@ -206,7 +208,7 @@ const views = {
         (st) => `
       <div class="stage">
         <span class="label">Stage ${st}</span>
-        ${plan.steps.filter((s) => s.stage === st).map((s) => card(data, state, s)).join("")}
+        ${plan.steps.filter((s) => s.stage === st).map((s) => card(data, state, s, plan.steps.indexOf(s))).join("")}
       </div>`,
       )
       .join("")}</div>
@@ -265,7 +267,7 @@ const views = {
   },
 };
 
-function card(data, state, s) {
+function card(data, state, s, order) {
   const recipeSelect =
     s.recipeChoices.length > 1
       ? `<select class="pill-select" aria-label="Recipe for ${itemName(data, s.item)}" data-action="recipe" data-item="${h(s.item)}">${s.recipeChoices
@@ -287,7 +289,7 @@ function card(data, state, s) {
       ${full ? `<div class="muted small">${s.count} ${s.count === 1 ? "machine" : "machines"} could make ${rate(full, state.unit)} ${perFor(data, s.item, state.unit)}. <button class="link" data-action="use-full" data-item="${h(s.item)}" data-rate="${full}">Use the full ${rate(full, state.unit)}</button></div>` : ""}`;
   }
   return `
-  <article class="card step ${s.isGoal ? "goal-step" : ""}">
+  <article class="card step ${s.isGoal ? "goal-step" : ""}" style="--i:${order}">
     <div class="step-head">
       ${icon(data, s.item)}
       <div class="grow"><div class="strong">${itemName(data, s.item)}</div><div class="mono muted small">${rate(s.made, state.unit)} ${perFor(data, s.item, state.unit)}${s.isGoal ? " · goal" : ""}</div></div>
@@ -334,7 +336,7 @@ function summary(data, state, plan) {
         .join(", ")}: these steps show materials but no machine count.</div></div>`
     : "";
   return `
-  <aside class="side">
+  <aside class="side summary">
     <div class="card">
       <span class="label">This plan needs</span>
       <div class="stats">

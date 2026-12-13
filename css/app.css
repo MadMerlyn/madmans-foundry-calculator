@@ -118,3 +118,20 @@ button { cursor: pointer; }
 .t tbody tr:last-child th, .t tbody tr:last-child td { border-bottom: 2px solid var(--line-strong); }
 .t tr.done th, .t tr.done td { color: var(--muted); }
 .t input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--accent); }
+
+/* Entry animation after the plan changes (main.js adds .enter to #app for a moment).
+   --i is a step's place in the plan, so cards rise in stage by stage. */
+@media (prefers-reduced-motion: no-preference) {
+  .enter .step { animation: rise .38s cubic-bezier(.2, .7, .3, 1) both; animation-delay: min(calc(var(--i, 0) * 45ms), 700ms); }
+  .enter .step .bar > div { transform-origin: left; animation: grow .6s cubic-bezier(.2, .7, .3, 1) both;
+    animation-delay: min(calc(var(--i, 0) * 45ms + 150ms), 850ms); }
+  .enter .summary .card { animation: rise .4s cubic-bezier(.2, .7, .3, 1) both; }
+  .enter .summary .card:nth-child(2) { animation-delay: 80ms; }
+  .enter .summary .card:nth-child(n + 3) { animation-delay: 160ms; }
+  .enter .t tbody tr { animation: fade .35s ease both; }
+  .enter .goal.new { animation: pop .42s cubic-bezier(.3, 1.4, .5, 1) both; }
+}
+@keyframes rise { from { opacity: 0; transform: translateY(12px); } }
+@keyframes fade { from { opacity: 0; } }
+@keyframes grow { from { transform: scaleX(0); } }
+@keyframes pop { from { opacity: 0; transform: scale(.8); } }

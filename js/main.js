@@ -11,7 +11,10 @@ const root = document.getElementById("app");
 let data;
 let state = readHash(location.hash);
 
-function render() {
+let animTimer;
+
+// anim (optional): the plan just changed, so play the entry animation once.
+function render(anim = null) {
   let plan = null;
   let error = null;
   try {
@@ -19,13 +22,25 @@ function render() {
   } catch (e) {
     error = e.message;
   }
-  root.innerHTML = renderApp(data, state, plan, error);
+  if (!anim) {
+    // Any other redraw (a rate, a tick, a setting) must not replay the animation.
+    clearTimeout(animTimer);
+    root.classList.remove("enter");
+  }
+  root.innerHTML = renderApp(data, state, plan, error, anim);
+  if (anim) {
+    root.classList.remove("enter");
+    void root.offsetWidth; // restart the animation if it's still running
+    root.classList.add("enter");
+    clearTimeout(animTimer);
+    animTimer = setTimeout(() => root.classList.remove("enter"), 1500);
+  }
 }
 
-function update(change) {
+function update(change, anim = null) {
   change(state);
   history.replaceState(null, "", writeHash(state) || location.pathname);
-  render();
+  render(anim);
 }
 
 const toPerMinute = (value) => (state.unit === "sec" ? value * 60 : value);
@@ -35,7 +50,7 @@ const clickActions = {
   unit: (el) => update((s) => (s.unit = el.dataset.value)),
   view: (el) => update((s) => (s.view = el.dataset.value)),
   tier: (el) => update((s) => (s.progress.tier = el.dataset.value)),
-  "remove-goal": (el) => update((s) => s.goals.splice(Number(el.dataset.index), 1)),
+  "remove-goal": (el) => update((s) => s.goals.splice(Number(el.dataset.index), 1), {}),
   "use-full": (el) =>
     update((s) => {
       const goal = s.goals.find((g) => g.item === el.dataset.item);
@@ -48,7 +63,7 @@ const clickActions = {
       s.goals = preset.goals.map(([item, perMinute]) => ({ item, perMinute }));
       if (preset.tier) s.progress.tier = preset.tier;
       s.built.clear(); // a new plan starts with nothing built
-    });
+    }, {});
   },
   "copy-preset": async (el) => {
     await navigator.clipboard.writeText(presetSource(data, state));
@@ -82,7 +97,7 @@ function addGoal(itemKey) {
   suggest.items = [];
   update((s) => {
     if (!s.goals.some((g) => g.item === itemKey)) s.goals.push({ item: itemKey, perMinute: 10 });
-  });
+  }, { newGoal: itemKey });
   document.getElementById("add-goal")?.focus();
 }
 
