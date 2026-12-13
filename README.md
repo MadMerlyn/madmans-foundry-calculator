@@ -1,5 +1,7 @@
 # Madman's Foundry Calculator
 
+**Live:** <https://madmerlyn.github.io/madmans-foundry-calculator/>
+
 A production planner for [FOUNDRY](https://store.steampowered.com/app/983870/FOUNDRY/), built from scratch
 rather than on a Factorio calculator.
 
@@ -9,6 +11,8 @@ lays the factory out as a production line, stage by stage.
 ## Ideas it's built around
 
 - **Goal first.** Each goal is a chip with its own rate in items per minute (or per second).
+- **Common plans.** One click loads a predefined set of goals. To add one, set up the goals, click "Copy goals as
+  a preset" and paste the result into `js/presets.js`.
 - **Where you are in the game.** Your ore-processing tier and research decide which recipes it uses. Recipes you
   haven't unlocked are hidden.
 - **Production line view.** Each step is a card showing whole machines, how busy they are, the recipe, and what
@@ -50,6 +54,7 @@ pwsh tools/test.ps1
 | `js/solver.js` | Exact linear solve of recipe rates; handles loops (Biomass) and by-products |
 | `js/plan.js` | Machines, busy share, power, stages, flows and warnings |
 | `js/state.js` | Plan state and its URL-hash form |
+| `js/presets.js` | The common plans shown above the goal bar |
 | `js/view.js`, `css/app.css` | The page |
 | `data/` | Game data extracted from FOUNDRY 0.6.0.26518 |
 | `images/` | Item icon sprite sheet |

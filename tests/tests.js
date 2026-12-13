@@ -5,6 +5,8 @@ import { loadGameData } from "../js/data.js";
 import { buildPlan } from "../js/plan.js";
 import { solveLinear } from "../js/solver.js";
 import { readHash, writeHash, defaultState } from "../js/state.js";
+import { PRESETS, presetSource } from "../js/presets.js";
+import { isPresetActive } from "../js/view.js";
 
 const results = [];
 const near = (a, b, tol = 1e-6) => Math.abs(a - b) <= tol;
@@ -114,6 +116,70 @@ test("State survives the URL hash", () => {
   s.miner = "drone_miner_ii";
   const back = readHash(writeHash(s));
   expect(JSON.stringify({ ...back, built: [...back.built] }) === JSON.stringify({ ...s, built: [...s.built] }), writeHash(s));
+});
+
+test("Every common plan names real items and plans cleanly", () => {
+  for (const preset of PRESETS) {
+    for (const [item] of preset.goals) expect(data.items.has(item), `${preset.name}: unknown item ${item}`);
+    const p = plan(preset.goals, (s) => preset.tier && (s.progress.tier = preset.tier));
+    expect(p.steps.length > 0, `${preset.name}: empty plan`);
+  }
+});
+
+test("Copy goals as a preset gives a preset that matches the goals", () => {
+  const s = defaultState();
+  s.goals = [{ item: "_base_science_pack_i", perMinute: 16 }];
+  s.progress.tier = "T2";
+  const preset = Function(`return ${presetSource(data, s).replace(/,\s*$/, "")}`)();
+  expect(preset.name === "Science Pack I", `name ${preset.name}`);
+  expect(isPresetActive(preset, s), JSON.stringify(preset));
+});
+
+// UI: drives the real page in a frame.
+async function uiTest(name, fn) {
+  try {
+    await fn();
+    results.push({ name, ok: true });
+  } catch (e) {
+    results.push({ name, ok: false, why: e.message });
+  }
+}
+
+const frame = document.createElement("iframe");
+frame.style.cssText = "width:1400px;height:900px;border:0;position:absolute;left:-9999px";
+frame.src = "../index.html";
+document.body.append(frame);
+const waitFor = async (check, what) => {
+  for (let i = 0; i < 200; i++) {
+    if (check()) return;
+    await new Promise((r) => setTimeout(r, 25));
+  }
+  throw new Error(`timed out waiting for ${what}`);
+};
+await waitFor(() => frame.contentDocument?.getElementById("add-goal"), "the page to load");
+const doc = frame.contentDocument;
+const win = frame.contentWindow;
+const goalNames = () => [...doc.querySelectorAll(".goal-name")].map((e) => e.textContent);
+const typeIntoSearch = (text, inputType) => {
+  const box = doc.getElementById("add-goal");
+  box.value = text;
+  box.dispatchEvent(new win.InputEvent("input", { bubbles: true, inputType }));
+};
+
+await uiTest("Typing a name doesn't add it; picking a suggestion does", async () => {
+  typeIntoSearch("Science Pack I", "insertText"); // on the way to "Science Pack II"
+  expect(goalNames().length === 0, `added while typing: ${goalNames()}`);
+  typeIntoSearch("Science Pack I", "insertReplacementText"); // picked from the list
+  expect(goalNames().join() === "Science Pack I", `goals ${goalNames()}`);
+  expect(doc.activeElement?.id === "add-goal", "the search box keeps the cursor");
+});
+
+await uiTest("Clicking a common plan loads its goals", async () => {
+  const button = doc.querySelector('[data-action="preset"][data-index="1"]');
+  button.click();
+  expect(goalNames().join() === "Science Pack I,Science Pack II", `goals ${goalNames()}`);
+  const pressed = doc.querySelector('[data-action="preset"][data-index="1"]').getAttribute("aria-pressed");
+  expect(pressed === "true", "the loaded plan's button shows as active");
 });
 
 const failed = results.filter((r) => !r.ok);

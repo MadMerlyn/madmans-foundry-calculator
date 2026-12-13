@@ -4,6 +4,7 @@ import { loadGameData } from "./data.js";
 import { buildPlan } from "./plan.js";
 import { readHash, writeHash } from "./state.js";
 import { renderApp } from "./view.js";
+import { PRESETS, presetSource } from "./presets.js";
 
 const root = document.getElementById("app");
 let data;
@@ -46,13 +47,20 @@ const clickActions = {
       const goal = s.goals.find((g) => g.item === el.dataset.item);
       if (goal) goal.perMinute = Math.round(Number(el.dataset.rate) * 1000) / 1000;
     }),
-  example: () =>
+  preset: (el) => {
+    const preset = PRESETS[Number(el.dataset.index)];
+    if (!preset) return;
     update((s) => {
-      s.goals = [
-        { item: "_base_science_pack_i", perMinute: 10 },
-        { item: "_base_science_pack_ii", perMinute: 10 },
-      ];
-    }),
+      s.goals = preset.goals.map(([item, perMinute]) => ({ item, perMinute }));
+      if (preset.tier) s.progress.tier = preset.tier;
+      s.built.clear(); // a new plan starts with nothing built
+    });
+  },
+  "copy-preset": async (el) => {
+    await navigator.clipboard.writeText(presetSource(data, state));
+    el.textContent = "Copied: paste it into js/presets.js";
+    setTimeout(() => (el.textContent = "Copy goals as a preset"), 2500);
+  },
   "copy-link": async (el) => {
     await navigator.clipboard.writeText(location.href);
     el.textContent = "Link copied";
@@ -62,13 +70,7 @@ const clickActions = {
 
 const changeActions = {
   "goal-rate": (el) => update((s) => (s.goals[Number(el.dataset.index)].perMinute = toPerMinute(Number(el.value) || 0))),
-  "add-goal": (el) => {
-    const item = findItemByName(el.value);
-    if (!item) return;
-    update((s) => {
-      if (!s.goals.some((g) => g.item === item.key)) s.goals.push({ item: item.key, perMinute: 10 });
-    });
-  },
+  "add-goal": (el) => addGoalFromSearch(el),
   "advanced-steel": (el) => update((s) => (s.progress.advancedSteel = el.checked)),
   machine: (el) => update((s) => (s.machinePrefs[el.dataset.category] = el.value)),
   belt: (el) => update((s) => (s.belt = el.value)),
@@ -79,6 +81,26 @@ const changeActions = {
       if (el.checked) s.built.add(el.dataset.recipe);
       else s.built.delete(el.dataset.recipe);
     }),
+};
+
+// Adds the item named in the search box, then puts the cursor back for the next one.
+function addGoalFromSearch(el) {
+  const item = findItemByName(el.value);
+  if (!item) return;
+  update((s) => {
+    if (!s.goals.some((g) => g.item === item.key)) s.goals.push({ item: item.key, perMinute: 10 });
+  });
+  document.getElementById("add-goal")?.focus();
+}
+
+// Picking a suggestion from the list adds it at once. Typing doesn't, so typing
+// "Concrete" on the way to "Concrete Slab" won't add Concrete; Enter still adds
+// a typed name (the change action). Browsers report a pick as an input event with
+// inputType "insertReplacementText" (Chromium) or no inputType (Firefox).
+const inputActions = {
+  "add-goal": (el, event) => {
+    if (!event.inputType || event.inputType === "insertReplacementText") addGoalFromSearch(el);
+  },
 };
 
 function dispatch(actions) {
@@ -98,6 +120,7 @@ async function start() {
   }
   document.addEventListener("click", dispatch(clickActions));
   document.addEventListener("change", dispatch(changeActions));
+  document.addEventListener("input", dispatch(inputActions));
   window.addEventListener("hashchange", () => {
     state = readHash(location.hash);
     render();

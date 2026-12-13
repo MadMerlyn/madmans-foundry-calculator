@@ -5,6 +5,7 @@ import { rate, power, percent, amount, escapeHtml as h } from "./format.js";
 import { GAME_VERSION } from "./data.js";
 import { BUSY_WARNING } from "./plan.js";
 import { minerOptions } from "./rules.js";
+import { PRESETS } from "./presets.js";
 
 const ICON = 32; // shown size; the sheet's cells are 64 px
 
@@ -28,6 +29,7 @@ const perFor = (data, key, unit) => (isFluid(data, key) ? "L" : "") + per(unit);
 export function renderApp(data, state, plan, error) {
   return `
   ${header(state)}
+  ${presetBar(state)}
   ${goalBar(data, state)}
   <div class="layout">
     ${sidebar(data, state, plan)}
@@ -57,6 +59,28 @@ function header(state) {
   </header>`;
 }
 
+// True when the current goals are exactly this preset's.
+export function isPresetActive(preset, state) {
+  return (
+    preset.goals.length === state.goals.length &&
+    preset.goals.every(([item, rate], n) => state.goals[n].item === item && state.goals[n].perMinute === rate) &&
+    (!preset.tier || preset.tier === state.progress.tier)
+  );
+}
+
+function presetBar(state) {
+  const buttons = PRESETS.map(
+    (p, n) => `<button class="preset" data-action="preset" data-index="${n}" aria-pressed="${isPresetActive(p, state)}">${h(p.name)}${p.note ? ` <span class="muted">${h(p.note)}</span>` : ""}</button>`,
+  ).join("");
+  return `
+  <section class="presetbar" aria-label="Common plans">
+    <span class="label">Common plans</span>
+    ${buttons}
+    <span class="grow"></span>
+    ${state.goals.length ? `<button class="link small" data-action="copy-preset">Copy goals as a preset</button>` : ""}
+  </section>`;
+}
+
 function goalBar(data, state) {
   const chips = state.goals
     .map(
@@ -83,7 +107,7 @@ function goalBar(data, state) {
     <label class="add-goal">
       <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
       <span class="sr-only">Add an item</span>
-      <input list="item-list" placeholder="Add an item…" data-action="add-goal">
+      <input id="add-goal" list="item-list" placeholder="Add an item…" autocomplete="off" data-action="add-goal">
     </label>
     <datalist id="item-list">${options}</datalist>
   </section>`;
@@ -163,7 +187,7 @@ function toolbar(data, state, plan) {
 }
 
 function emptyState() {
-  return `<div class="empty"><p>Add something you want to make, such as <button class="link" data-action="example">Science Pack I and II at 10 per minute</button>.</p></div>`;
+  return `<div class="empty"><p>Add something you want to make, or pick one of the common plans above.</p></div>`;
 }
 
 const views = {
