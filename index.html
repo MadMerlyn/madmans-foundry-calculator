@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Madman's Foundry Calculator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@600;700&family=JetBrains+Mono:wght@500;600&display=swap">
+<link rel="stylesheet" href="css/app.css">
+<script type="module" src="js/main.js"></script>
+</head>
+<body>
+<div id="app"><p class="loading">Loading game data…</p></div>
+<script>
+  // Browsers won't run modules or load data from a page opened as a file, so say how to open it.
+  if (location.protocol === "file:") {
+    document.getElementById("app").innerHTML =
+      '<div class="loading"><p>This page has to be opened through a local web server, not as a file.</p>' +
+      "<p>Use the GitHub Pages site, or run <code>python -m http.server 8000</code> in the calculator's folder " +
+      "and open <strong>http://localhost:8000/</strong>.</p></div>";
+  }
+</script>
+</body>
+</html>
