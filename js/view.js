@@ -211,8 +211,7 @@ const views = {
         ${plan.steps.filter((s) => s.stage === st).map((s) => card(data, state, s, plan.steps.indexOf(s))).join("")}
       </div>`,
       )
-      .join("")}</div>
-      <p class="muted small">Change a step's recipe on its card. Hover a machine count to see the exact figure.</p>`;
+      .join("")}</div>`;
   },
 
   table(data, state, plan) {
@@ -270,9 +269,9 @@ const views = {
 function card(data, state, s, order) {
   const recipeSelect =
     s.recipeChoices.length > 1
-      ? `<select class="pill-select" aria-label="Recipe for ${itemName(data, s.item)}" data-action="recipe" data-item="${h(s.item)}">${s.recipeChoices
+      ? `<label class="recipe-pick"><span class="muted small">Recipe</span><select class="pill-select" aria-label="Recipe for ${itemName(data, s.item)}" data-action="recipe" data-item="${h(s.item)}">${s.recipeChoices
           .map((r) => `<option value="${h(r.key)}" ${r.key === s.recipe.key ? "selected" : ""}>${h(recipeLabel(data, r))}</option>`)
-          .join("")}</select>`
+          .join("")}</select></label>`
       : "";
   const feeds = s.feeds.length
     ? `Feeds ${s.feeds.map((f) => `${itemName(data, f.item)} ${qty(data, s.item, f.perMinute, state.unit)}`).join(" · ")}`
@@ -284,8 +283,9 @@ function card(data, state, s, order) {
     const hot = s.busy >= BUSY_WARNING;
     const full = s.isGoal && s.busy < BUSY_WARNING ? s.made / s.busy : null;
     body = `
-      <div class="machines"><span title="${amount(s.exact)} machines"><span class="count mono">${s.count}</span> × ${h(s.machine.name)}</span><span class="mono ${hot ? "hot" : ""}">${percent(s.busy)}</span></div>
+      <div class="machines"><span><span class="count mono">${s.count}</span> × ${h(s.machine.name)}</span><span class="mono ${hot ? "hot" : ""}">${percent(s.busy)}</span></div>
       <div class="bar"><div class="${hot ? "hot" : ""}" style="width:${percent(s.busy)}"></div></div>
+      ${exactNote(s.exact, s.count)}
       ${full ? `<div class="muted small">${s.count} ${s.count === 1 ? "machine" : "machines"} could make ${rate(full, state.unit)} ${perFor(data, s.item, state.unit)}. <button class="link" data-action="use-full" data-item="${h(s.item)}" data-rate="${full}">Use the full ${rate(full, state.unit)}</button></div>` : ""}`;
   }
   return `
@@ -298,6 +298,12 @@ function card(data, state, s, order) {
     ${body}
     ${feeds ? `<div class="muted small">${feeds}</div>` : ""}
   </article>`;
+}
+
+// The exact number of machines the work needs, when it isn't a whole number.
+function exactNote(exact, count) {
+  if (Math.abs(exact - count) < 1e-6) return "";
+  return `<div class="muted small">Needs ${amount(exact)} of ${count} ${count === 1 ? "machine" : "machines"}</div>`;
 }
 
 // Recipes for one item often share a name, so label them by tier or by what they use.

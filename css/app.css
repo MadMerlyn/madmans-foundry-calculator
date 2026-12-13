@@ -78,7 +78,8 @@ button { cursor: pointer; }
 .card.dashed { border-style: dashed; }
 .row { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 .row select, .pill-select { background: var(--raised); border: 1px solid var(--line-strong); border-radius: 999px; padding: 4px 8px; color: var(--text-2); font-size: 12px; max-width: 170px; }
-.pill-select { align-self: flex-start; max-width: 100%; }
+.pill-select { max-width: 100%; }
+.recipe-pick { display: flex; align-items: center; gap: 8px; }
 .check { display: flex; gap: 10px; align-items: flex-start; font-size: 13px; color: var(--text-2); }
 .check input { margin-top: 2px; accent-color: var(--accent); }
 .stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
