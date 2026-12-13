@@ -6,6 +6,7 @@ import { GAME_VERSION } from "./data.js";
 import { BUSY_WARNING } from "./plan.js";
 import { minerOptions } from "./rules.js";
 import { PRESETS } from "./presets.js";
+import { computeLayout, layoutSvg } from "./layout.js";
 
 const ICON = 32; // shown size; the sheet's cells are 64 px
 
@@ -33,7 +34,7 @@ export function renderApp(data, state, plan, error, anim = null) {
   ${header(state)}
   ${presetBar(state)}
   ${goalBar(data, state, anim?.newGoal)}
-  <div class="layout">
+  <div class="layout${state.view === "layout" ? " wide" : ""}">
     ${sidebar(data, state, plan)}
     <main class="main">
       ${toolbar(data, state, plan)}
@@ -177,6 +178,7 @@ function toolbar(data, state, plan) {
     ["line", "Production line"],
     ["table", "Table"],
     ["build", "Build checklist"],
+    ["layout", "Layout"],
   ];
   const warning = plan?.warnings[0];
   return `
@@ -201,6 +203,12 @@ function emptyState() {
 }
 
 const views = {
+  // The flow diagram; main.js wires up its dragging once it's on the page.
+  layout(data, state, plan) {
+    plan.layoutModel = computeLayout(data, plan, state.layout);
+    return layoutSvg(data, plan.layoutModel, state.unit, per(state.unit));
+  },
+
   line(data, state, plan) {
     const stages = [...new Set(plan.steps.map((s) => s.stage))].sort((a, b) => a - b);
     return `<div class="stages">${stages

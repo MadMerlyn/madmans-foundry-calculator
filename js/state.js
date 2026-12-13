@@ -1,7 +1,8 @@
 // Planner state, kept in the URL hash so a plan can be shared or bookmarked.
 //
 // #g=item*rate,item*rate&t=T1&as=1&m=category:machine,...&r=item:recipe,...
-//  &belt=key&mi=miner&u=min|sec&v=line|table|build&b=recipe,recipe
+//  &belt=key&mi=miner&u=min|sec&v=line|table|build|layout&b=recipe,recipe
+//  &lay=nodeId*x*y,...   (cards moved by hand in the Layout view)
 
 export function defaultState() {
   return {
@@ -14,6 +15,7 @@ export function defaultState() {
     unit: "min",
     view: "line",
     built: new Set(),
+    layout: new Map(), // node id -> [x, y]
   };
 }
 
@@ -36,8 +38,11 @@ export function readHash(hash) {
   if (q.get("belt")) s.belt = q.get("belt");
   if (q.get("mi")) s.miner = q.get("mi");
   if (q.get("u") === "sec") s.unit = "sec";
-  if (["line", "table", "build"].includes(q.get("v"))) s.view = q.get("v");
+  if (["line", "table", "build", "layout"].includes(q.get("v"))) s.view = q.get("v");
   s.built = new Set((q.get("b") ?? "").split(",").filter(Boolean));
+  for (const [id, x, y] of pairs(q.get("lay"), "*")) {
+    if (id && Number.isFinite(Number(x)) && Number.isFinite(Number(y))) s.layout.set(id, [Number(x), Number(y)]);
+  }
   return s;
 }
 
@@ -56,6 +61,7 @@ export function writeHash(s) {
   if (s.unit !== d.unit) q.set("u", s.unit);
   if (s.view !== d.view) q.set("v", s.view);
   if (s.built.size) q.set("b", [...s.built].join(","));
+  if (s.layout.size) q.set("lay", [...s.layout].map(([id, [x, y]]) => `${id}*${Math.round(x)}*${Math.round(y)}`).join(","));
   // Keep commas, colons and asterisks readable in the address bar.
   return "#" + q.toString().replace(/%2C/g, ",").replace(/%3A/g, ":").replace(/%2A/g, "*");
 }

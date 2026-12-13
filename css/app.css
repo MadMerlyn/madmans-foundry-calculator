@@ -136,3 +136,44 @@ button { cursor: pointer; }
 @keyframes fade { from { opacity: 0; } }
 @keyframes grow { from { transform: scaleX(0); } }
 @keyframes pop { from { opacity: 0; transform: scale(.8); } }
+
+/* Layout view: the flow diagram (js/layout.js). */
+.layout-view { display: flex; flex-direction: column; gap: 10px; }
+/* In the Layout view the diagram takes the full width; the side panels sit below it. */
+.layout.wide .main { order: -1; flex: 1 1 100%; }
+.layout.wide .side { max-width: none; flex: 1 1 320px; }
+.layout-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.button.small { padding: 6px 12px; font-size: 13px; }
+.legend { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-2); }
+.legend svg path { stroke-width: 2.5; fill: none; }
+.legend-belt svg path, .ledge.belt { stroke: var(--accent); }
+.legend-pipe svg path, .ledge.pipe { stroke: var(--flow); stroke-dasharray: 7 4; }
+.legend-byproduct svg path, .ledge.byproduct { stroke: var(--muted); stroke-dasharray: 2 4; }
+.layout-svg { width: 100%; height: 600px; background: var(--ground); border: 1px solid var(--line); border-radius: 10px;
+  cursor: grab; touch-action: none; user-select: none;
+  background-image: radial-gradient(circle, #232830 1px, transparent 1px); background-size: 24px 24px; }
+.layout-svg.panning { cursor: grabbing; }
+.ledge { fill: none; stroke-width: 2; opacity: .75; }
+.ledge.lit { stroke-width: 3.5; opacity: 1; }
+.llabel rect { fill: var(--panel); stroke: var(--line-strong); }
+.llabel text { fill: var(--text-2); font: 500 11px var(--mono); text-anchor: middle; }
+.llabel.warn rect { stroke: var(--accent); }
+.llabel.warn text { fill: var(--accent); }
+.llabel.lit rect { stroke: var(--text-2); }
+.lnode { cursor: move; }
+.lnode .lbox { fill: var(--panel); stroke: var(--line-strong); stroke-width: 1; }
+.lnode:hover .lbox { stroke: var(--muted); }
+.lnode.goal .lbox { stroke: var(--accent); stroke-width: 1.5; }
+.lnode.raw .lbox { fill: #1a1f25; }
+.lnode.surplus .lbox { stroke-dasharray: 4 3; }
+.lnode.dragging .lbox { stroke: var(--text); }
+.lnode text { fill: var(--text); font: 13px Inter, sans-serif; }
+.lnode .lt { font-weight: 600; }
+.lnode .ls { fill: var(--muted); font: 12px var(--mono); }
+.lnode .lm { fill: var(--text-2); font-size: 13px; }
+.lnode .lc { fill: var(--text); font: 600 16px var(--mono); }
+.lnode .end { text-anchor: end; font-family: var(--mono); }
+.lnode.hot .lm.end { fill: var(--accent); }
+.lnode .lbar { fill: var(--line); }
+.lnode .lfill { fill: var(--flow); }
+.lnode.hot .lfill { fill: var(--accent); }

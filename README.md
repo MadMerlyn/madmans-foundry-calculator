@@ -19,6 +19,9 @@ lays the factory out as a production line, stage by stage.
   the step feeds. You change a step's recipe on its card.
 - **Tells you what to do.** It warns when a step runs above 95% and offers to round a goal up to what its machines
   can really make.
+- **Layout view.** The plan as a flow diagram: building cards in stage columns, joined by belts, pipes and
+  side outputs labelled with their rate and belt load. Drag cards to tidy it; moved cards are kept in the share
+  link. It's plain SVG with no libraries, drawn only when the plan changes.
 - **Build checklist.** Tick off buildings as you place them. The ticks are kept in the share link.
 - **Honest about gaps.** Steps with no modelled machine (the blast furnace, for now) show their materials and say
   so.
@@ -55,6 +58,8 @@ pwsh tools/test.ps1
 | `js/plan.js` | Machines, busy share, power, stages, flows and warnings |
 | `js/state.js` | Plan state and its URL-hash form |
 | `js/presets.js` | The common plans shown above the goal bar |
+| `js/layout.js` | The Layout view's flow diagram: arrangement, drawing, drag, pan and zoom |
+| `js/search.js` | Item search for the goal bar |
 | `js/view.js`, `css/app.css` | The page |
 | `data/` | Game data extracted from FOUNDRY 0.6.0.26518 |
 | `images/` | Item icon sprite sheet |

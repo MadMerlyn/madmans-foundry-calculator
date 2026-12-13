@@ -5,6 +5,7 @@ import { buildPlan } from "./plan.js";
 import { readHash, writeHash } from "./state.js";
 import { renderApp, suggestionsHtml } from "./view.js";
 import { matchItems } from "./search.js";
+import { mountLayout } from "./layout.js";
 import { PRESETS, presetSource } from "./presets.js";
 
 const root = document.getElementById("app");
@@ -12,6 +13,8 @@ let data;
 let state = readHash(location.hash);
 
 let animTimer;
+let layoutHandle = null;
+let lastView = null;
 
 // anim (optional): the plan just changed, so play the entry animation once.
 function render(anim = null) {
@@ -28,6 +31,13 @@ function render(anim = null) {
     root.classList.remove("enter");
   }
   root.innerHTML = renderApp(data, state, plan, error, anim);
+  layoutHandle = null;
+  if (plan?.layoutModel) {
+    // Fit the diagram when it first appears or the plan itself changed.
+    const refit = Boolean(anim) || lastView !== "layout";
+    layoutHandle = mountLayout(root.querySelector(".layout-view"), plan.layoutModel, state.unit, saveCardPosition, refit);
+  }
+  lastView = state.view;
   if (anim) {
     root.classList.remove("enter");
     void root.offsetWidth; // restart the animation if it's still running
@@ -35,6 +45,12 @@ function render(anim = null) {
     clearTimeout(animTimer);
     animTimer = setTimeout(() => root.classList.remove("enter"), 1500);
   }
+}
+
+// A card dropped in the Layout view: remember it in the share link without redrawing.
+function saveCardPosition(id, pos) {
+  state.layout.set(id, pos);
+  history.replaceState(null, "", writeHash(state));
 }
 
 function update(change, anim = null) {
@@ -71,6 +87,8 @@ const clickActions = {
     setTimeout(() => (el.textContent = "Copy goals as a preset"), 2500);
   },
   "pick-item": (el) => addGoal(el.dataset.item),
+  "layout-fit": () => layoutHandle?.fit(),
+  "layout-reset": () => update((s) => s.layout.clear(), {}),
   "copy-link": async (el) => {
     await navigator.clipboard.writeText(location.href);
     el.textContent = "Link copied";

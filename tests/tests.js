@@ -8,6 +8,7 @@ import { readHash, writeHash, defaultState } from "../js/state.js";
 import { PRESETS, presetSource } from "../js/presets.js";
 import { isPresetActive } from "../js/view.js";
 import { matchItems } from "../js/search.js";
+import { computeLayout, routeEdges, NODE_W, NODE_H } from "../js/layout.js";
 
 const results = [];
 const near = (a, b, tol = 1e-6) => Math.abs(a - b) <= tol;
@@ -126,6 +127,37 @@ test("Search puts names that start with the text first", () => {
   expect(matchItems(data, "   ").length === 0, "blank search finds nothing");
 });
 
+test("Layout: one card per step and raw input, lines for every input", () => {
+  const p = plan([["_base_science_pack_i", 10], ["_base_science_pack_ii", 10]]);
+  const model = computeLayout(data, p);
+  expect(model.nodes.size === p.steps.length + p.rawInputs.length, `cards ${model.nodes.size}`);
+  const inputs = p.steps.reduce((n, s) => n + s.inputs.length, 0);
+  expect(model.edges.length === inputs, `lines ${model.edges.length}, inputs ${inputs}`);
+  for (const e of model.edges) expect(model.nodes.has(e.from) && model.nodes.has(e.to), `${e.from} -> ${e.to}`);
+  const ore = model.edges.find((e) => e.from === "r:_base_rubble_xenoferrite");
+  expect(ore.kind === "belt" && near(ore.beltShare, 98 / 160), `ore line ${ore.kind} ${ore.beltShare}`);
+  // No two cards overlap.
+  const ns = [...model.nodes.values()];
+  for (const a of ns) for (const b of ns) {
+    if (a === b) continue;
+    const apart = a.x + NODE_W <= b.x || b.x + NODE_W <= a.x || a.y + NODE_H <= b.y || b.y + NODE_H <= a.y;
+    expect(apart, `${a.id} overlaps ${b.id}`);
+  }
+  routeEdges(model);
+  expect(model.edges.every((e) => e.path.startsWith("M")), "every line has a path");
+});
+
+test("Layout: pipes, side outputs, surplus card and saved positions", () => {
+  const s = (t) => (t.progress.tier = "T3");
+  const p = plan([["_base_xenoferrite_plates", 50], ["_base_ldo", 600]], s);
+  const model = computeLayout(data, p, new Map([["s:_base_ldo", [999, 111]]]));
+  expect(model.nodes.has("surplus"), "a surplus card for slag and waste gas");
+  expect(model.edges.some((e) => e.kind === "pipe"), "fluid lines are pipes");
+  expect(model.edges.some((e) => e.kind === "byproduct" && e.to === "surplus"), "by-products go to the surplus card");
+  const moved = model.nodes.get("s:_base_ldo");
+  expect(moved.x === 999 && moved.y === 111, "a moved card keeps its place");
+});
+
 test("Every common plan names real items and plans cleanly", () => {
   for (const preset of PRESETS) {
     for (const [item] of preset.goals) expect(data.items.has(item), `${preset.name}: unknown item ${item}`);
@@ -209,6 +241,21 @@ await uiTest("Clicking a common plan loads its goals", async () => {
   expect(goalNames().join() === "Science Pack I,Science Pack II", `goals ${goalNames()}`);
   const pressed = doc.querySelector('[data-action="preset"][data-index="1"]').getAttribute("aria-pressed");
   expect(pressed === "true", "the loaded plan's button shows as active");
+});
+
+await uiTest("Layout view: dragging a card saves its place in the link", async () => {
+  doc.querySelector('[data-action="view"][data-value="layout"]').click();
+  const svg = doc.querySelector(".layout-svg");
+  expect(svg && doc.querySelectorAll(".lnode").length > 0, "the diagram is drawn");
+  const card = doc.querySelector('.lnode[data-id^="s:"]');
+  const box = card.getBoundingClientRect();
+  const at = (x, y) => ({ bubbles: true, pointerId: 1, button: 0, clientX: x, clientY: y });
+  card.dispatchEvent(new win.PointerEvent("pointerdown", at(box.x + 20, box.y + 20)));
+  svg.dispatchEvent(new win.PointerEvent("pointermove", at(box.x + 120, box.y + 80)));
+  svg.dispatchEvent(new win.PointerEvent("pointerup", at(box.x + 120, box.y + 80)));
+  expect(win.location.hash.includes("lay=" + card.dataset.id), `hash ${win.location.hash}`);
+  doc.querySelector('[data-action="layout-reset"]').click();
+  expect(!win.location.hash.includes("lay="), "Auto-arrange forgets moved cards");
 });
 
 const failed = results.filter((r) => !r.ok);
