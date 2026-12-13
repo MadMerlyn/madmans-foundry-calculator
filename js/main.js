@@ -3,7 +3,8 @@
 import { loadGameData } from "./data.js";
 import { buildPlan } from "./plan.js";
 import { readHash, writeHash } from "./state.js";
-import { renderApp } from "./view.js";
+import { renderApp, suggestionsHtml } from "./view.js";
+import { matchItems } from "./search.js";
 import { PRESETS, presetSource } from "./presets.js";
 
 const root = document.getElementById("app");
@@ -29,13 +30,6 @@ function update(change) {
 
 const toPerMinute = (value) => (state.unit === "sec" ? value * 60 : value);
 
-function findItemByName(name) {
-  const wanted = name.trim().toLowerCase();
-  for (const item of data.items.values()) {
-    if (!item.hidden && item.name.toLowerCase() === wanted) return item;
-  }
-  return null;
-}
 
 const clickActions = {
   unit: (el) => update((s) => (s.unit = el.dataset.value)),
@@ -61,6 +55,7 @@ const clickActions = {
     el.textContent = "Copied: paste it into js/presets.js";
     setTimeout(() => (el.textContent = "Copy goals as a preset"), 2500);
   },
+  "pick-item": (el) => addGoal(el.dataset.item),
   "copy-link": async (el) => {
     await navigator.clipboard.writeText(location.href);
     el.textContent = "Link copied";
@@ -70,7 +65,6 @@ const clickActions = {
 
 const changeActions = {
   "goal-rate": (el) => update((s) => (s.goals[Number(el.dataset.index)].perMinute = toPerMinute(Number(el.value) || 0))),
-  "add-goal": (el) => addGoalFromSearch(el),
   "advanced-steel": (el) => update((s) => (s.progress.advancedSteel = el.checked)),
   machine: (el) => update((s) => (s.machinePrefs[el.dataset.category] = el.value)),
   belt: (el) => update((s) => (s.belt = el.value)),
@@ -83,25 +77,62 @@ const changeActions = {
     }),
 };
 
-// Adds the item named in the search box, then puts the cursor back for the next one.
-function addGoalFromSearch(el) {
-  const item = findItemByName(el.value);
-  if (!item) return;
+// Adds a goal at 10/min, then puts the cursor back in the search box for the next one.
+function addGoal(itemKey) {
+  suggest.items = [];
   update((s) => {
-    if (!s.goals.some((g) => g.item === item.key)) s.goals.push({ item: item.key, perMinute: 10 });
+    if (!s.goals.some((g) => g.item === itemKey)) s.goals.push({ item: itemKey, perMinute: 10 });
   });
   document.getElementById("add-goal")?.focus();
 }
 
-// Picking a suggestion from the list adds it at once. Typing doesn't, so typing
-// "Concrete" on the way to "Concrete Slab" won't add Concrete; Enter still adds
-// a typed name (the change action). Browsers report a pick as an input event with
-// inputType "insertReplacementText" (Chromium) or no inputType (Firefox).
+// The suggestion list under the search box. It is painted on its own, so typing
+// never re-renders the page (which would lose the cursor).
+const suggest = { items: [], active: 0 };
+
+function paintSuggestions() {
+  const input = document.getElementById("add-goal");
+  const list = document.getElementById("suggest");
+  if (!input || !list) return;
+  const open = suggest.items.length > 0;
+  list.hidden = !open;
+  input.setAttribute("aria-expanded", String(open));
+  list.innerHTML = open ? suggestionsHtml(data, suggest.items, suggest.active) : "";
+  if (open) {
+    input.setAttribute("aria-activedescendant", `suggest-${suggest.active}`);
+    document.getElementById(`suggest-${suggest.active}`)?.scrollIntoView({ block: "nearest" });
+  } else input.removeAttribute("aria-activedescendant");
+}
+
+function closeSuggestions() {
+  suggest.items = [];
+  paintSuggestions();
+}
+
 const inputActions = {
-  "add-goal": (el, event) => {
-    if (!event.inputType || event.inputType === "insertReplacementText") addGoalFromSearch(el);
+  "add-goal": (el) => {
+    suggest.items = matchItems(data, el.value);
+    suggest.active = 0;
+    paintSuggestions();
   },
 };
+
+// Arrow keys move through the suggestions, Enter adds the highlighted one, Escape closes.
+function onSearchKey(event) {
+  if (event.target.id !== "add-goal") return;
+  const n = suggest.items.length;
+  if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+    if (!n) return;
+    event.preventDefault();
+    suggest.active = (suggest.active + (event.key === "ArrowDown" ? 1 : n - 1)) % n;
+    paintSuggestions();
+  } else if (event.key === "Enter" && n) {
+    event.preventDefault();
+    addGoal(suggest.items[suggest.active].key);
+  } else if (event.key === "Escape") {
+    closeSuggestions();
+  }
+}
 
 function dispatch(actions) {
   return (event) => {
@@ -119,6 +150,11 @@ async function start() {
     return;
   }
   document.addEventListener("click", dispatch(clickActions));
+  // A click anywhere outside the search box closes its suggestions.
+  document.addEventListener("click", (e) => {
+    if (suggest.items.length && !e.target.closest(".search")) closeSuggestions();
+  });
+  document.addEventListener("keydown", onSearchKey);
   document.addEventListener("change", dispatch(changeActions));
   document.addEventListener("input", dispatch(inputActions));
   window.addEventListener("hashchange", () => {

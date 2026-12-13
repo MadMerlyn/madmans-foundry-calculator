@@ -7,6 +7,7 @@ import { solveLinear } from "../js/solver.js";
 import { readHash, writeHash, defaultState } from "../js/state.js";
 import { PRESETS, presetSource } from "../js/presets.js";
 import { isPresetActive } from "../js/view.js";
+import { matchItems } from "../js/search.js";
 
 const results = [];
 const near = (a, b, tol = 1e-6) => Math.abs(a - b) <= tol;
@@ -118,6 +119,13 @@ test("State survives the URL hash", () => {
   expect(JSON.stringify({ ...back, built: [...back.built] }) === JSON.stringify({ ...s, built: [...s.built] }), writeHash(s));
 });
 
+test("Search puts names that start with the text first", () => {
+  const names = matchItems(data, "technum").map((i) => i.name);
+  expect(names[0].toLowerCase().startsWith("technum"), names.join(", "));
+  expect(matchItems(data, "olumite").some((i) => i.key === "_base_olumite"), "raw Crude Olumite can be a goal");
+  expect(matchItems(data, "   ").length === 0, "blank search finds nothing");
+});
+
 test("Every common plan names real items and plans cleanly", () => {
   for (const preset of PRESETS) {
     for (const [item] of preset.goals) expect(data.items.has(item), `${preset.name}: unknown item ${item}`);
@@ -160,18 +168,37 @@ await waitFor(() => frame.contentDocument?.getElementById("add-goal"), "the page
 const doc = frame.contentDocument;
 const win = frame.contentWindow;
 const goalNames = () => [...doc.querySelectorAll(".goal-name")].map((e) => e.textContent);
-const typeIntoSearch = (text, inputType) => {
+const typeIntoSearch = (text) => {
   const box = doc.getElementById("add-goal");
+  box.focus();
   box.value = text;
-  box.dispatchEvent(new win.InputEvent("input", { bubbles: true, inputType }));
+  box.dispatchEvent(new win.InputEvent("input", { bubbles: true, inputType: "insertText" }));
 };
+const pressKey = (key) =>
+  doc.getElementById("add-goal").dispatchEvent(new win.KeyboardEvent("keydown", { key, bubbles: true }));
+const suggestionNames = () => [...doc.querySelectorAll("#suggest li")].map((li) => li.textContent.trim());
 
-await uiTest("Typing a name doesn't add it; picking a suggestion does", async () => {
-  typeIntoSearch("Science Pack I", "insertText"); // on the way to "Science Pack II"
+await uiTest("Typing shows suggestions without adding; one click adds", async () => {
+  typeIntoSearch("science pack i"); // on the way to "Science Pack II"
   expect(goalNames().length === 0, `added while typing: ${goalNames()}`);
-  typeIntoSearch("Science Pack I", "insertReplacementText"); // picked from the list
+  expect(!doc.getElementById("suggest").hidden, "suggestions are showing");
+  expect(suggestionNames()[0] === "Science Pack I", `first suggestion ${suggestionNames()[0]}`);
+  doc.querySelector("#suggest li").click();
   expect(goalNames().join() === "Science Pack I", `goals ${goalNames()}`);
   expect(doc.activeElement?.id === "add-goal", "the search box keeps the cursor");
+  expect(doc.getElementById("suggest").hidden, "the list closes after adding");
+});
+
+await uiTest("Arrow keys and Enter add the highlighted suggestion", async () => {
+  typeIntoSearch("science pack");
+  const second = suggestionNames()[1];
+  pressKey("ArrowDown");
+  expect(doc.querySelector('#suggest li[aria-selected="true"]').textContent.trim() === second, "second row highlighted");
+  pressKey("Enter");
+  expect(goalNames().includes(second), `goals ${goalNames()}, wanted ${second}`);
+  typeIntoSearch("rod");
+  pressKey("Escape");
+  expect(doc.getElementById("suggest").hidden, "Escape closes the list");
 });
 
 await uiTest("Clicking a common plan loads its goals", async () => {

@@ -95,22 +95,30 @@ function goalBar(data, state) {
     </div>`,
     )
     .join("");
-  const options = [...data.items.values()]
-    .filter((i) => !i.hidden && data.recipesFor.has(i.key))
-    .sort((a, b) => a.name.localeCompare(b.name))
-    .map((i) => `<option value="${h(i.name)}"></option>`)
-    .join("");
   return `
   <section class="goalbar">
     <h2>I want to make</h2>
     ${chips}
-    <label class="add-goal">
-      <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
-      <span class="sr-only">Add an item</span>
-      <input id="add-goal" list="item-list" placeholder="Add an item…" autocomplete="off" data-action="add-goal">
-    </label>
-    <datalist id="item-list">${options}</datalist>
+    <div class="search">
+      <label class="add-goal">
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+        <span class="sr-only">Add an item</span>
+        <input id="add-goal" role="combobox" aria-expanded="false" aria-controls="suggest" aria-autocomplete="list"
+          placeholder="Add an item…" autocomplete="off" spellcheck="false" data-action="add-goal">
+      </label>
+      <ul id="suggest" class="suggest" role="listbox" aria-label="Matching items" hidden></ul>
+    </div>
   </section>`;
+}
+
+// The list under the "Add an item" box; "active" is the row the arrow keys are on.
+export function suggestionsHtml(data, items, active) {
+  return items
+    .map(
+      (item, n) => `<li id="suggest-${n}" role="option" aria-selected="${n === active}" data-action="pick-item" data-item="${h(item.key)}">
+        ${icon(data, item.key)}<span>${h(item.name)}</span>${item.isFluid ? `<span class="muted small">fluid</span>` : ""}</li>`,
+    )
+    .join("");
 }
 
 function sidebar(data, state, plan) {

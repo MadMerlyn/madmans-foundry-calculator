@@ -61,6 +61,13 @@ button { cursor: pointer; }
 .goal input { width: 72px; background: var(--ground); border: 1px solid var(--line-strong); border-radius: 6px; padding: 5px 8px; }
 .add-goal { display: flex; align-items: center; gap: 8px; border: 1px dashed #4a525c; border-radius: 10px; padding: 10px 14px; color: var(--muted); }
 .add-goal input { background: none; border: 0; outline: none; width: 240px; color: var(--text); }
+.search { position: relative; }
+.add-goal:focus-within { border-color: var(--accent); border-style: solid; }
+.suggest { position: absolute; top: calc(100% + 4px); left: 0; z-index: 10; width: max(100%, 340px); max-height: 380px; overflow-y: auto;
+  margin: 0; padding: 4px; list-style: none; background: var(--panel); border: 1px solid var(--line-strong); border-radius: 10px; box-shadow: 0 12px 32px rgb(0 0 0 / .45); }
+.suggest li { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-radius: 6px; cursor: pointer; }
+.suggest li span:nth-of-type(3) { margin-left: auto; }
+.suggest li:hover, .suggest li[aria-selected="true"] { background: var(--raised); }
 
 .layout { display: flex; flex-wrap: wrap; gap: 24px; padding: 24px 28px; align-items: flex-start; }
 .side { flex: 1 1 260px; max-width: 300px; display: flex; flex-direction: column; gap: 16px; }
