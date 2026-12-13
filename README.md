@@ -51,6 +51,18 @@ Microsoft Edge:
 pwsh tools/test.ps1
 ```
 
+## Releasing
+
+GitHub Pages lets browsers keep each file for 10 minutes, so right after a deploy a browser could mix new and old
+scripts. To stop that, `index.html` loads every script and the stylesheet with a version tag taken from their
+contents. After changing anything in `js/` or `css/`, run:
+
+```
+python tools/stamp.py
+```
+
+The tests fail if the tag is out of date.
+
 ## Layout
 
 | Path | What it holds |

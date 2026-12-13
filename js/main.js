@@ -7,6 +7,7 @@ import { renderApp, suggestionsHtml } from "./view.js";
 import { matchItems } from "./search.js";
 import { mountLayout } from "./layout.js";
 import { PRESETS, presetSource } from "./presets.js";
+import { escapeHtml } from "./format.js";
 
 const root = document.getElementById("app");
 let data;
@@ -30,12 +31,18 @@ function render(anim = null) {
     clearTimeout(animTimer);
     root.classList.remove("enter");
   }
-  root.innerHTML = renderApp(data, state, plan, error, anim);
   layoutHandle = null;
-  if (plan?.layoutModel) {
-    // Fit the diagram when it first appears or the plan itself changed.
-    const refit = Boolean(anim) || lastView !== "layout";
-    layoutHandle = mountLayout(root.querySelector(".layout-view"), plan.layoutModel, state.unit, saveCardPosition, refit);
+  try {
+    root.innerHTML = renderApp(data, state, plan, error, anim);
+    if (plan?.layoutModel) {
+      // Fit the diagram when it first appears or the plan itself changed.
+      const refit = Boolean(anim) || lastView !== "layout";
+      layoutHandle = mountLayout(root.querySelector(".layout-view"), plan.layoutModel, state.unit, saveCardPosition, refit);
+    }
+  } catch (e) {
+    // Say what broke rather than leave the page blank or stuck.
+    console.error(e);
+    root.innerHTML = `<div class="notice error">Something went wrong drawing this plan: ${escapeHtml(e.message)}. Try reloading the page (Ctrl+F5).</div>`;
   }
   lastView = state.view;
   if (anim) {

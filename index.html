@@ -6,8 +6,26 @@
 <title>Madman's Foundry Calculator</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@600;700&family=JetBrains+Mono:wght@500;600&display=swap">
-<link rel="stylesheet" href="css/app.css">
-<script type="module" src="js/main.js"></script>
+<!-- stamp:start (written by tools/stamp.py) -->
+<script type="importmap">
+{"imports": {
+  "./js/belts.js": "./js/belts.js?v=f8b1eaeded",
+  "./js/data.js": "./js/data.js?v=f8b1eaeded",
+  "./js/format.js": "./js/format.js?v=f8b1eaeded",
+  "./js/layout.js": "./js/layout.js?v=f8b1eaeded",
+  "./js/main.js": "./js/main.js?v=f8b1eaeded",
+  "./js/plan.js": "./js/plan.js?v=f8b1eaeded",
+  "./js/presets.js": "./js/presets.js?v=f8b1eaeded",
+  "./js/rules.js": "./js/rules.js?v=f8b1eaeded",
+  "./js/search.js": "./js/search.js?v=f8b1eaeded",
+  "./js/solver.js": "./js/solver.js?v=f8b1eaeded",
+  "./js/state.js": "./js/state.js?v=f8b1eaeded",
+  "./js/view.js": "./js/view.js?v=f8b1eaeded"
+}}
+</script>
+<link rel="stylesheet" href="css/app.css?v=f8b1eaeded">
+<script type="module" src="js/main.js?v=f8b1eaeded"></script>
+<!-- stamp:end -->
 </head>
 <body>
 <div id="app"><p class="loading">Loading game data…</p></div>
@@ -18,6 +36,12 @@
       '<div class="loading"><p>This page has to be opened through a local web server, not as a file.</p>' +
       "<p>Use the GitHub Pages site, or run <code>python -m http.server 8000</code> in the calculator's folder " +
       "and open <strong>http://localhost:8000/</strong>.</p></div>";
+  } else {
+    // If the scripts never start (a failed download, say), don't leave "Loading" up forever.
+    setTimeout(() => {
+      const waiting = document.querySelector("#app > .loading");
+      if (waiting) waiting.innerHTML = "Still loading. If nothing changes, reload the page (Ctrl+F5).";
+    }, 10000);
   }
 </script>
 </body>
