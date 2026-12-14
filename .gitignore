@@ -3,3 +3,6 @@
 *.log
 Thumbs.db
 desktop.ini
+
+# Session notes for future work (local only)
+handoff.md
